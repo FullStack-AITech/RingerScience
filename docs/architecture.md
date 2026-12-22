@@ -1,8 +1,12 @@
 # Architecture diagram
 
 The production system on AWS. The reasoning behind each component is in
-[design.md](design.md). The diagram is written in Mermaid, which GitHub and the VS Code
-Markdown preview (with a Mermaid extension) render directly.
+[design.md](design.md).
+
+![Production architecture on AWS](architecture.png)
+
+The image is also available as [architecture.svg](architecture.svg). The same system as a
+Mermaid diagram, which GitHub renders directly:
 
 ```mermaid
 flowchart LR
@@ -36,18 +40,18 @@ flowchart LR
 
     user -- "(1) sign in" --> cognito
     user -- "(2) POST /v1/drafts<br/>Bearer JWT" --> waf --> api
-    api -- "(3) hybrid retrieval,<br/>scoped to tenant" --> db
-    api -- "(4) embed query,<br/>generate draft" --> bedrock
+    api -- "(4) hybrid retrieval,<br/>scoped to tenant" --> db
+    api -- "(3) embed prompt,<br/>(5) generate draft" --> bedrock
     api -. "on failure" .-> fallback
-    api -- "(5) store draft<br/>+ references" --> db
+    api -- "(6) store draft<br/>+ references" --> db
 
     feed -- "(A) upload" --> s3
     s3 -- "(B) object created" --> sqs
     scheduler -- "scheduled jobs" --> sqs
     sqs -- "(C) job" --> worker
     worker -- "(D) read file" --> s3
-    worker -- "(E) embed new and<br/>changed records" --> bedrock
-    worker -- "(F) idempotent upsert" --> db
+    worker -- "(F) embed new and<br/>changed records" --> bedrock
+    worker -- "(E) idempotent upsert" --> db
 
     cicd --> ecr --> ecs
     api -.-> ops
@@ -58,10 +62,10 @@ flowchart LR
 
 ## Reading the diagram
 
-**Draft request, steps 1 to 5.** A user signs in through Cognito and receives a token that
-names their tenant and role. The API validates the token and the request, retrieves relevant
-records for that tenant only, calls the LLM, checks the citations the model returned against
-the records it was given, stores the draft, and responds.
+**Draft request, steps 1 to 6.** A user signs in through Cognito and receives a token that
+names their tenant and role. The API validates the token and the request, embeds the prompt,
+retrieves relevant records for that tenant only, generates the draft, checks the citations the
+model returned against the records it was given, stores the draft, and responds.
 
 **Ingestion, steps A to F.** A file arrives in the tenant's S3 prefix. That puts a job on the
 queue. A worker validates the file, upserts the records, and embeds only the ones that are new
